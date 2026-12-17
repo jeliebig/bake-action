@@ -175,3 +175,49 @@ jobs:
                   core.info(`${checkName} ✅`);
                 }
             }
+
+  gen-layered-matrix:
+    runs-on: ubuntu-26.04
+    env:
+      MAX_LAYERS: 4
+    outputs:
+      layers: ${{ steps.generate.outputs.layers }}
+      layered-matrix: ${{ steps.generate.outputs.layered-matrix }}
+    steps:
+      -
+        name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      -
+        name: Generate matrix
+        id: generate
+        uses: ./subaction/matrix
+        with:
+          workdir: ./test
+          files: matrix.hcl
+      -
+        name: Verify configured max amount of layers
+        run: |
+          test "${{ steps.generate.outputs.max-layers }}" -eq "${MAX_LAYERS}"
+
+
+  layered-matrix:
+    runs-on: ubuntu-26.04
+    needs:
+      - gen-layered-matrix
+    if: ${{ fromJson(needs.gen-layered-matrix.outputs.layers) >= 1 }}
+    strategy:
+      matrix:
+        include: ${{ fromJson(needs.gen-layered-matrix.outputs.layered-matrix)[0] }}
+    steps:
+      -
+        name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      -
+        name: Build
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: ./test
+          files: matrix.hcl
+          targets: ${{ matrix.target }}
+        env:
+          DOCKER_BUILD_SUMMARY: false
